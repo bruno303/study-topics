@@ -11,6 +11,8 @@ This script will save a backup of all subfolders of the data folder defined in `
 
 The upload of the backup is done by [rclone](https://rclone.org/). The destination can be flash drives, folders or even cloud providers.
 
+`save-backup.sh` refuses to write if the flash drive is not mounted: set `BACKUP_DEST_MOUNTPOINT` in `.env` to the mountpoint (or, when unset, the script aborts if `BACKUP_DEST_DIR` resolves to the root filesystem), so a missing drive fails the run instead of filling the root disk under the mountpoint.
+
 ## Scheduling
 
 For now I rely on crontab to run it once per week.

@@ -13,6 +13,34 @@ set -a
 . .env
 set +a
 
+function fail () {
+  echo "$(date +"%Y-%m-%d %H:%M:%S") $1" 1>&2
+  exit 1
+}
+
+# Writing to an unmounted flash drive silently fills the root filesystem at the
+# mountpoint path instead, so refuse to continue unless the destination is on
+# its own mount. When BACKUP_DEST_MOUNTPOINT is set it is checked directly;
+# otherwise the filesystem holding BACKUP_DEST_DIR must not be the root fs.
+function ensure_backup_destination_mounted () {
+  local mountpoint
+  if [ ! -d "$BACKUP_DEST_DIR" ]; then
+    fail "Backup destination directory not found: $BACKUP_DEST_DIR"
+  fi
+  if [ -n "${BACKUP_DEST_MOUNTPOINT:-}" ]; then
+    if ! mountpoint -q "$BACKUP_DEST_MOUNTPOINT"; then
+      fail "Backup destination is not mounted: $BACKUP_DEST_MOUNTPOINT (refusing to write under the mountpoint on the root filesystem)"
+    fi
+    return 0
+  fi
+  mountpoint=$(df -P "$BACKUP_DEST_DIR" 2>/dev/null | awk 'NR==2 {print $NF}')
+  if [ "$mountpoint" = "/" ]; then
+    fail "Backup destination $BACKUP_DEST_DIR resolves to the root filesystem (/); is the flash drive mounted?"
+  fi
+}
+
+ensure_backup_destination_mounted
+
 DATE=$(date +%Y-%m-%d)
 ARCHIVE_NAME="./tmp/$DATE/backup-$DATE.tar.gz"
 ARCHIVE_SPLIT_PREFIX="./tmp/$DATE/backup-$DATE.tar.gz.part-"
@@ -33,10 +61,7 @@ else
   tar -czf "$ARCHIVE_NAME" -C "$RESTIC_REPOSITORY" .
 fi
 
-if [ ! -d "$BACKUP_DEST_DIR" ]; then
-  echo "$(date +"%Y-%m-%d %H:%M:%S") Backup destination directory not found: $BACKUP_DEST_DIR" 1>&2
-  exit 1
-fi
+ensure_backup_destination_mounted
 
 if [ ! -d "$BACKUP_DEST_DIR/$DATE" ]; then
   mkdir -p "$BACKUP_DEST_DIR/$DATE"
